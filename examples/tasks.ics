@@ -1,11 +1,11 @@
 BEGIN:VCALENDAR
 VERSION:2.0
-PRODID:-//Beispiel//Abholer//DE
+PRODID:-//Example//feed-examples//EN
 BEGIN:VTODO
-UID:steuer-2027@notizen.example
+UID:tax-return-2027@notes.example
 DTSTAMP:20261203T120000Z
 DUE;VALUE=DATE:20270731
-SUMMARY:Steuererklärung abgeben
+SUMMARY:File tax return
 STATUS:NEEDS-ACTION
 END:VTODO
 END:VCALENDAR

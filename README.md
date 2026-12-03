@@ -1,159 +1,189 @@
-# Termine und Aufgaben an Uni-Sync schicken
+# Push events and tasks to Uni-Sync
 
-[Uni-Sync](https://uni-sync.pro) gleicht Kalender, Kontakte und Aufgaben
-zwischen Handy, Tablet und Rechner ab. Dieses Repo zeigt, wie ein eigenes
-Programm Termine oder Aufgaben in Uni-Sync bringt: aus einem Schulportal,
-einer Kursbuchung, einer Textdatei oder einem anderen Kalender. Sie
-erscheinen dann auf allen Geräten, auch bei allen, denen Sie den Kalender
-freigegeben haben.
+[Uni-Sync](https://uni-sync.pro) syncs calendars, contacts and tasks
+between phones, tablets and computers over CalDAV and CardDAV. This repo
+shows how your own script can bring events or tasks into Uni-Sync: from a
+school portal, a club's fixture list, a course booking system, a text file
+or another calendar.
+They then appear on every device, including those of everyone you share
+the calendar with.
 
-## Wie es zusammenhängt
+> **Auf Deutsch:** Dieses Repo zeigt, wie ein eigenes Skript Termine oder
+> Aufgaben per Feed an Uni-Sync schickt. Die Oberfläche von Uni-Sync ist
+> deutsch, die Beschriftungen stehen unten im Original. Fragen gern auf
+> Deutsch in den [Discussions](https://github.com/orgs/uni-sync/discussions).
 
-In Uni-Sync legen Sie eine **Quelle** an. Das ist ein Kalender oder eine
-Aufgabenliste, die nur von außen gefüllt wird. Ihre Geräte zeigen sie an,
-können sie aber nicht ändern.
+Uni-Sync is in early access. To get an account, join the waiting list on
+[uni-sync.pro](https://uni-sync.pro) (enter your email and press "Auf die
+Warteliste") or ask in the
+[Discussions](https://github.com/orgs/uni-sync/discussions). The web app is
+in German only; this guide gives each German label with a translation.
 
-Das Programm, das die Quelle füllt, heißt hier **Abholer**. Es holt die
-Daten beim Anbieter, baut daraus eine iCalendar-Datei (RFC 5545) und
-schickt sie als **Feed** an Uni-Sync. Der Abholer läuft bei Ihnen, etwa
-per Cron oder systemd-Timer. Ihr Login beim Anbieter und die Adresse, von
-der der Abholer holt, kennt nur er. Uni-Sync sieht davon nichts.
+## How it fits together
 
-## Quelle anlegen
+In Uni-Sync you create a **source**: a calendar or task list that only your
+script writes to. Your devices show it but cannot change it.
 
-1. Bei Uni-Sync anmelden: [app.uni-sync.pro](https://app.uni-sync.pro)
-2. „Sammlungen“, dann „Neu …“ und „Quelle“
-3. Namen und Farbe wählen, unter „Inhalt“ „Termine“ oder „Aufgaben“
-4. „Anlegen“. Uni-Sync zeigt die Zugangsdaten der Quelle einmal an:
+Your script, run for example from cron or a systemd timer, collects the
+data wherever it lives, builds an iCalendar file (RFC 5545) and sends it to
+Uni-Sync as a **feed**. Your provider login and the URL the script fetches
+stay on your machine. Uni-Sync never sees them.
+
+## Create a source
+
+1. Sign in at [app.uni-sync.pro](https://app.uni-sync.pro).
+2. Open `Sammlungen` (collections), then `Neu …` (new) and `Quelle`
+   (source).
+3. Pick a name and colour, and under `Inhalt` (content) choose `Termine`
+   (events) or `Aufgaben` (tasks).
+4. Press `Anlegen` (create). Uni-Sync shows the credentials of the source
+   once:
 
 ```json
 {
-  "target": "https://dav.uni-sync.pro/dav/calendars/sie@example.org/<ID des Kalenders>/",
-  "feed": "https://dav.uni-sync.pro/sources/<ID der Quelle>/feed",
-  "username": "<ID der Quelle>",
-  "token": "<Token>"
+  "target": "https://dav.uni-sync.pro/dav/calendars/you@example.org/<calendar id>/",
+  "feed": "https://dav.uni-sync.pro/sources/<source id>/feed",
+  "username": "<source id>",
+  "token": "<token>"
 }
 ```
 
-Speichern Sie das JSON in einer Datei, die nur Sie lesen dürfen
-(`chmod 600 quelle.json`). Ist das Token verloren, stellen Sie in Uni-Sync
-mit „Token neu“ ein neues aus. Das alte gilt dann sofort nicht mehr.
+Save them as a credentials file only you can read (`chmod 600
+source.json`). The examples below call it `source.json`. If the token is
+lost, open the source under `Sammlungen` and press `Token neu` (new token)
+in the section `Zugang der Quelle` (source access), then confirm with
+`Neu ausstellen` (reissue). The old token stops working at once.
 
-Ob „Termine“ oder „Aufgaben“ lässt sich später nicht ändern. Eine Quelle
-für Termine nimmt nur `VEVENT`, eine für Aufgaben nur `VTODO`.
+`feed` is the address you send the feed to. `target` is the CalDAV URL of
+the source: a CalDAV client such as vdirsyncer can read and write single
+objects there with the same credentials. For the feed you do not need it.
 
-## Feed schicken
+You cannot switch a source between events and tasks later. A source for
+events accepts only `VEVENT`, a source for tasks only `VTODO`.
 
-Mit dem Skript aus diesem Repo (braucht `bash`, `curl` und `jq`). Ein
-Probelauf zeigt, was sich ändern würde, und ändert nichts:
+## Send a feed
+
+With the script in this repo (needs `bash`, `curl` and `jq`). A dry run
+shows what would change and changes nothing:
 
 ```sh
-./send-feed.sh --dry-run quelle.json examples/termine.ics
-# eine Minute warten, auch ein Probelauf zählt für die Grenze
-./send-feed.sh quelle.json examples/termine.ics
+./send-feed.sh --dry-run source.json examples/events.ics
+# wait a minute: a dry run counts towards the rate limit
+./send-feed.sh source.json examples/events.ics
 ```
 
-Oder direkt mit `curl`. Das Token geht über stdin, damit es nicht in der
-Prozessliste steht (`--fail-with-body` ab curl 7.76):
+Or with `curl` directly. curl reads the token from stdin, so it never shows
+up in the process list (`--fail-with-body` needs curl 7.76 or later):
 
 ```sh
-jq -r '"user = \"\(.username):\(.token)\""' quelle.json \
+jq -r '"user = \"\(.username):\(.token)\""' source.json \
   | curl -sS --fail-with-body -K - \
       -H 'Content-Type: text/calendar; charset=utf-8' \
-      --data-binary @examples/termine.ics \
-      "$(jq -r .feed quelle.json)"
+      --data-binary @examples/events.ics \
+      "$(jq -r .feed source.json)"
 ```
 
-Die Antwort nennt, was der Server getan hat:
+The response says what the server did (for a task source, `events` counts
+tasks):
 
 ```json
 {"dryRun":false,"feed":{"events":2,"objects":2,"skippedNoUid":0,"skippedOther":0,"rejected":[]},
  "existing":0,"created":2,"updated":0,"deleted":0,"unchanged":0}
 ```
 
-## Einen Kalender aus einem Portal weiterreichen
+## Forward a portal's calendar
 
-Viele Portale bieten eine ICS-Adresse zum Abonnieren an. Ein Abholer dafür
-holt sie in eine Datei und schickt sie nur, wenn das Holen geklappt hat.
-Das Skript liegt hier neben `send-feed.sh` und `quelle.json`:
+Many portals offer an ICS URL to subscribe to. A script for that fetches it
+into a file and sends it only if the download worked. It sits next to
+`send-feed.sh` and `source.json`:
 
 ```sh
 #!/usr/bin/env bash
 set -uo pipefail
-cd "$(dirname "$0")" || exit 1   # Cron startet im Home-Verzeichnis
+cd "$(dirname "$0")" || exit 1   # cron starts in the home directory
 feed=$(mktemp) || exit 1
 trap 'rm -f "$feed"' EXIT
-curl -sSf --max-time 60 -o "$feed" 'https://portal.example/kalender.ics' || exit 1
-./send-feed.sh quelle.json "$feed"
+curl -sSf --max-time 60 -o "$feed" 'https://portal.example/calendar.ics' || exit 1
+./send-feed.sh source.json "$feed"
 ```
 
-Als Eintrag in der Crontab, alle 30 Minuten:
+As a crontab entry, every 30 minutes:
 
 ```
-*/30 * * * * $HOME/abholer/portal.sh
+*/30 * * * * $HOME/feeds/portal.sh
 ```
 
-Zwei Dinge sollten Sie bei einem fremden Feed prüfen:
+Two things to check with a feed you did not build yourself:
 
-- **Bleiben die `UID`s gleich?** Manche Portale vergeben bei jedem Abruf
-  neue. Dann löscht Uni-Sync bei jedem Lauf alle Termine und legt sie neu
-  an. Rufen Sie die Adresse zweimal ab und vergleichen Sie die `UID`-Zeilen.
-- **Der Name des Kalenders kommt nicht mit.** Uni-Sync behält aus dem Kopf
-  nur `VERSION`, `PRODID` und `CALSCALE`. `X-WR-CALNAME` und `METHOD`
-  fallen weg, den Namen legen Sie beim Anlegen der Quelle fest.
+- **Do the `UID`s stay the same?** Some portals issue new ones on every
+  download. Uni-Sync would then delete and recreate every event on each
+  run. Fetch the URL twice and compare the `UID` lines.
+- **The calendar name does not come along.** Uni-Sync keeps only
+  `VERSION`, `PRODID` and `CALSCALE` from the header. `X-WR-CALNAME` and
+  `METHOD` are dropped; you set the name when you create the source.
 
-## Was der Server mit einem Feed tut
+## What the server does with a feed
 
-Jeder Feed ist der **ganze** Stand. Der Server teilt ihn nach `UID` auf und
-vergleicht mit dem, was die Quelle schon hat:
+Each feed must contain **everything** the source should hold. The server
+splits it by `UID` and compares it with what the source already has:
 
-- Neue `UID`: angelegt. Bekannte `UID` mit anderem Inhalt: geändert.
-  `DTSTAMP` zählt dabei nicht.
-- **Was im Feed fehlt, wird gelöscht.** Ein gültiger, aber leerer Feed
-  leert die Quelle.
-- Alle Teile einer `UID` werden ein Objekt, auch eine Serie mit Ausnahmen
-  (`RECURRENCE-ID`). Jedes Objekt bekommt die `VTIMEZONE`, auf die es sich
-  bezieht, sofern sie im Feed steht. Der Server ergänzt keine fehlende.
-- Einträge ohne `UID` zählen als `skippedNoUid`, Einträge der falschen Art
-  als `skippedOther`. Enthält ein Feed nur Einträge der falschen Art,
-  lehnt der Server ihn mit 422 ab und ändert nichts. Unter `rejected` stehen Objekte über 1 MB und solche,
-  die die Prüfung des Servers nicht bestehen, jeweils mit Grund. Keiner
-  davon wird gespeichert.
-- Alles geschieht in einer Transaktion. Scheitert etwas, bleibt der letzte
-  gute Stand.
-- `?dry_run=1` zeigt, was sich ändern würde, und ändert nichts.
+- New `UID`: created. Known `UID` with different content: updated.
+  `DTSTAMP` is ignored for the comparison.
+- **Anything missing from the feed is deleted.** A valid but empty feed
+  empties the source.
+- All parts of one `UID` become one object, including a recurring event
+  with exceptions (`RECURRENCE-ID`). Each object gets the `VTIMEZONE`s it
+  refers to, if the feed contains them. The server does not add missing
+  ones.
+- Entries without a `UID` count as `skippedNoUid`, entries of the wrong
+  kind as `skippedOther`. A feed with nothing but the wrong kind is
+  rejected with 422 and changes nothing. `rejected` lists objects over
+  1 MB and objects that fail the server's checks, each with a reason. None
+  of these are stored.
+- Everything happens in one transaction. If anything fails, the previous
+  contents stay unchanged.
+- `?dry_run=1` shows what would change and changes nothing.
 
-| Antwort | Bedeutung | Body |
+| Status | Meaning | Body |
 |---|---|---|
-| 200 | angenommen | Zahlen wie oben |
-| 401 | Zugangsdaten falsch oder Token neu ausgestellt | `Unauthorized` als Text |
-| 413 | größer als 4 MB, mehr als 10.000 Einträge oder tiefer als 5 Ebenen | `{"error":"too_large"}` oder `{"error":"invalid","message":"…"}` |
-| 415 | komprimiert (`Content-Encoding`), wird nicht angenommen | `{"error":"content-encoding"}` |
-| 422 | leer, kein vollständiger `VCALENDAR` oder nur Einträge der falschen Art | `{"error":"empty"}`, `{"error":"invalid","message":"…"}` oder `{"error":"wrong_kind","message":"…"}` |
-| 429 | in dieser Minute kam schon ein Feed | `{"error":"too_many_requests","retryAfter":42}`, dazu der Header `Retry-After` |
+| 200 | accepted | counts as above |
+| 401 | wrong credentials, or the token was reissued | `Unauthorized` as text |
+| 413 | over 4 MB, more than 10,000 entries or nested deeper than 5 levels | `{"error":"too_large"}` or `{"error":"invalid","message":"…"}` |
+| 415 | compressed (`Content-Encoding`), not accepted | `{"error":"content-encoding"}` |
+| 422 | empty, not a complete `VCALENDAR`, or only entries of the wrong kind | `{"error":"empty"}`, `{"error":"invalid","message":"…"}` or `{"error":"wrong_kind","message":"…"}` |
+| 429 | a feed already arrived this minute | `{"error":"too_many_requests","retryAfter":42}` plus a `Retry-After` header |
 
-Grenzen: ein Feed pro Minute und Quelle, 4 MB je Feed, 1 MB je Objekt
-(alle Teile einer `UID` zusammen), 10.000 Einträge. Für die Minute zählt
-auch ein Probelauf. Lehnt der Server einen Feed wegen seines Inhalts ab
-(413, 422), können Sie den korrigierten sofort schicken.
+The texts in `message` and `rejected` are in German. Scripts should act on
+`error` and the status code.
 
-## Regeln für einen Abholer
+Limits: one feed per minute and source, 4 MB per feed, 1 MB per object (all
+parts of one `UID` together), 10,000 entries. A dry run counts towards the
+minute. If the server rejects a feed for its content (413, 422), you can
+send the corrected one right away.
 
-- **Erst ganz bauen, dann senden.** Den Feed zuerst in eine Datei
-  schreiben. In einer Pipe schickt `curl` auch einen halben oder leeren
-  Feed, wenn die Stufe davor scheitert.
-- **Leer nur senden, wenn leer stimmt.** Liefert der Anbieter nichts, ist
-  das meist ein Fehler beim Abholen, und ein leerer Feed würde alles
-  löschen. `send-feed.sh` verweigert ihn ohne `--allow-empty`.
-- **Die richtige Art senden.** Eine Quelle für Termine nimmt keine
-  Aufgaben an und umgekehrt. Ein Feed nur aus der falschen Art bekommt
-  422, Einträge der falschen Art in einem gemischten Feed übergeht der
-  Server.
-- **Stabile `UID`s.** Derselbe Termin braucht bei jedem Lauf dieselbe
-  `UID`. Sonst löscht der Server ihn bei jedem Lauf und legt ihn neu an.
-- **Höchstens ein Lauf pro Minute.** Bei 429 ist der Feed nicht
-  angekommen; der nächste Lauf liefert ihn. `send-feed.sh` endet dann mit 1.
+## Rules for a feed script
 
-## Lizenz
+- **Build completely, then send.** Write the feed to a file first. In a
+  pipe, `curl` sends a half or empty feed when the step before it fails.
+- **Send an empty feed only when empty is right.** If the provider returns
+  nothing, that is usually a failed download, and an empty feed would
+  delete everything. `send-feed.sh` refuses it without `--allow-empty`.
+- **Send the right kind.** A source for events takes no tasks and vice
+  versa. A feed of only the wrong kind gets 422; in a mixed feed the server
+  skips the entries of the wrong kind.
+- **Stable `UID`s.** The same event needs the same `UID` on every run.
+  Otherwise the server deletes and recreates it each time.
+- **At most one run per minute.** On 429 the feed did not arrive; the next
+  run delivers it. `send-feed.sh` then exits with 1.
 
-MIT, siehe [LICENSE](LICENSE).
+## Feedback and contributions
+
+Questions and ideas are welcome in the
+[Discussions](https://github.com/orgs/uni-sync/discussions), bugs in this
+repo's issues. Wrote a script for a portal or service others use? A pull
+request with an example under `examples/` helps the next person, as long
+as it contains no credentials and respects the provider's terms.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).

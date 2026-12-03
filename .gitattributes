@@ -1,2 +1,2 @@
-# iCalendar verlangt CRLF (RFC 5545, 3.1)
+# iCalendar requires CRLF (RFC 5545, section 3.1)
 *.ics -text
