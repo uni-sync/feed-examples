@@ -32,8 +32,8 @@ stay on your machine. Uni-Sync never sees them.
 ## Create a source
 
 1. Sign in at [app.uni-sync.pro](https://app.uni-sync.pro).
-2. Open `Sammlungen` (collections), then `Neu …` (new) and `Quelle`
-   (source).
+2. Open `Sammlungen` (collections), then `Neu …` (new) and `Extern`
+   (external).
 3. Pick a name and colour, and under `Inhalt` (content) choose `Termine`
    (events) or `Aufgaben` (tasks).
 4. Press `Anlegen` (create). Uni-Sync shows the credentials of the source
@@ -51,7 +51,7 @@ stay on your machine. Uni-Sync never sees them.
 Save them as a credentials file only you can read (`chmod 600
 source.json`). The examples below call it `source.json`. If the token is
 lost, open the source under `Sammlungen` and press `Token neu` (new token)
-in the section `Zugang der Quelle` (source access), then confirm with
+in the section `Zugang für Ihr Programm` (access for your script), then confirm with
 `Neu ausstellen` (reissue). The old token stops working at once.
 
 `feed` is the address you send the feed to. `target` is the CalDAV URL of
